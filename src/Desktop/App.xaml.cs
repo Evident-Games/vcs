@@ -54,10 +54,9 @@ public partial class App : System.Windows.Application
                 .CreateLogger();
             var instanceKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(databasePath.ToUpperInvariant())));
             _instance = new Mutex(false, @"Local\VCS-" + instanceKey);
-            UpdateService.CleanupPreviousVersion();
             // After a self-update the previous process may still be closing and holding the mutex.
             var afterUpdate = e.Args.Contains(UpdateService.AfterUpdateArgument);
-            try { _ownsMutex = _instance.WaitOne(afterUpdate ? TimeSpan.FromSeconds(10) : TimeSpan.Zero); }
+            try { _ownsMutex = _instance.WaitOne(afterUpdate ? TimeSpan.FromSeconds(60) : TimeSpan.Zero); }
             catch (AbandonedMutexException)
             {
                 _ownsMutex = true;
@@ -141,6 +140,7 @@ public partial class App : System.Windows.Application
             await viewModel.InitializeAsync();
             MainWindow = _host.Services.GetRequiredService<MainWindow>();
             MainWindow.Show();
+            UpdateService.CleanupPreviousVersion();
             _ = viewModel.CheckForUpdateAsync();
             Log.Information("VCS iniciado");
         }

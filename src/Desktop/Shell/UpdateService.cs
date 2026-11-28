@@ -11,8 +11,8 @@ public sealed record UpdateInfo(Version Version, string DownloadUrl, string? Sha
 
 public sealed class UpdateService
 {
-    // Newest release including pre-releases (/releases/latest skips them); drafts are hidden from anonymous calls.
-    private const string LatestReleaseUrl = "https://api.github.com/repos/Evident-Games/vcs/releases?per_page=1";
+    // Recent releases including pre-releases; choose the highest usable version.
+    private const string LatestReleaseUrl = "https://api.github.com/repos/Evident-Games/vcs/releases?per_page=20";
     public const string AfterUpdateArgument = "--after-update";
     private static readonly HttpClient Http = CreateClient();
 
@@ -24,7 +24,7 @@ public sealed class UpdateService
     {
         if (IsDisabled) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
         var json = await Http.GetStringAsync(LatestReleaseUrl, timeout.Token);
         return Parse(json, CurrentVersion);
     }
@@ -32,19 +32,24 @@ public sealed class UpdateService
     public static UpdateInfo? Parse(string json, Version current)
     {
         using var document = JsonDocument.Parse(json);
-        if (document.RootElement.GetArrayLength() == 0) return null;
-        var root = document.RootElement[0];
+        UpdateInfo? best = null;
+        foreach (var root in document.RootElement.EnumerateArray())
+        {
+            if (root.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
         var tag = root.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
-        if (!Version.TryParse(tag, out var latest) || Normalize(latest) <= Normalize(current)) return null;
+        if (!Version.TryParse(tag, out var latest) || Normalize(latest) <= Normalize(current) ||
+                (best is not null && Normalize(latest) <= Normalize(best.Version))) continue;
         foreach (var asset in root.GetProperty("assets").EnumerateArray())
         {
             if (asset.GetProperty("name").GetString()?.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) != true) continue;
             var digest = asset.TryGetProperty("digest", out var value) ? value.GetString() : null;
-            return new UpdateInfo(latest, asset.GetProperty("browser_download_url").GetString()!,
+            best = new UpdateInfo(latest, asset.GetProperty("browser_download_url").GetString()!,
                 digest?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true ? digest[7..] : null,
                 root.GetProperty("html_url").GetString()!);
+            break;
         }
-        return null;
+        }
+        return best;
     }
 
     // Returns false when the exe folder is not writable (installed copy); the caller opens the release page instead.
@@ -70,11 +75,34 @@ public sealed class UpdateService
                 throw new InvalidDataException("O download da atualizacao esta corrompido. Tente novamente.");
             }
         }
-        // Windows allows renaming a running exe, so the swap works without a helper process.
-        File.Move(exe, exe + ".old", true);
-        File.Move(downloaded, exe);
-        Process.Start(new ProcessStartInfo(exe, AfterUpdateArgument) { UseShellExecute = false });
-        return true;
+        var backup = exe + ".old";
+        var moved = false;
+        var installed = false;
+        try
+        {
+            File.Move(exe, backup, true);
+            moved = true;
+            File.Move(downloaded, exe);
+            installed = true;
+            using var process = Process.Start(new ProcessStartInfo(exe, AfterUpdateArgument) { UseShellExecute = false })
+                ?? throw new InvalidOperationException("Nao foi possivel reiniciar o aplicativo.");
+            return true;
+        }
+        catch
+        {
+            if (moved)
+            {
+                if (installed) File.Delete(exe);
+                File.Move(backup, exe);
+            }
+            throw;
+        }
+        finally
+        {
+            try { File.Delete(downloaded); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     public static void CleanupPreviousVersion()

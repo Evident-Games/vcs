@@ -166,18 +166,24 @@ public partial class MainViewModel(
     }
 
     [RelayCommand]
-    private Task UpdateAsync() => RunAsync(async () =>
+    private async Task UpdateAsync()
     {
-        if (updates is null || AvailableUpdate is null) return;
-        Message = "Baixando atualizacao...";
-        if (await updates.ApplyAsync(AvailableUpdate))
-            System.Windows.Application.Current.Shutdown();
-        else
+        var restart = false;
+        await RunAsync(async () =>
         {
-            UpdateService.OpenPage(AvailableUpdate.PageUrl);
-            Message = "Sem permissao para atualizar aqui. Baixe a nova versao na pagina aberta.";
-        }
-    });
+            if (updates is null || AvailableUpdate is not { } update) return;
+            await _warmUp;
+            if (!await CloseAllEditorsAsync()) return;
+            Message = "Baixando atualizacao...";
+            restart = await updates.ApplyAsync(update);
+            if (!restart)
+            {
+                UpdateService.OpenPage(update.PageUrl);
+                Message = "Sem permissao para atualizar aqui. Baixe a nova versao na pagina aberta.";
+            }
+        });
+        if (restart) System.Windows.Application.Current.Shutdown();
+    }
 
     private async Task RunAsync(Func<Task> action)
     {
