@@ -13,7 +13,7 @@ public static class ObfuscateOngoingRules
     {
         if (nightsRemaining <= 0)
             throw new InvalidOperationException("Este efeito de Ocultar não possui noites restantes.");
-        if (lastNightAdvanced is { } previous && completedNight <= previous)
+        if (lastNightAdvanced is not null && completedNight <= lastNightAdvanced.Value)
             throw new InvalidOperationException("Informe uma noite concluída posterior à última já registrada.");
         if (lastNightAdvanced is null && completedNight < startedOn)
             throw new InvalidOperationException("A noite concluída não pode ser anterior ao início do efeito.");

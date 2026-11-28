@@ -36,7 +36,10 @@ public sealed class ThemePaletteTests
         var file = new ResourceDictionary
         {
             ["ThemeSheetBackground"] = Brush(1), ["ThemeSheetCard"] = Brush(2), ["ThemeSheetOuterText"] = Brush(3),
-            ["ThemeSheetInputText"] = Brush(4),
+            ["ThemeSheetInputText"] = Brush(4), ["ThemeSheetCardText"] = Brush(5),
+            ["ThemeSheetInputDescription"] = Brush(6), ["ThemeSheetAccent"] = Brush(7),
+            ["ThemeSheetHover"] = Brush(8), ["ThemeSheetSelection"] = Brush(9),
+            ["ThemeSheetSelectionText"] = Brush(10),
             ["ThemeAppBackground"] = Brush(10), ["ThemeAppOuterText"] = Brush(11), ["ThemeAppHeaderText"] = Brush(12)
         };
 
