@@ -39,6 +39,20 @@ public sealed class UpdateTests
     }
 
     [Fact]
+    public void Highest_usable_release_is_selected_even_when_first_release_has_no_exe()
+    {
+        var json = """
+            [{"tag_name":"0.4.0","html_url":"u","assets":[]},
+             {"tag_name":"0.3.1","html_url":"u","assets":[{"name":"vcs_beta.exe","browser_download_url":"https://x/new.exe"}]},
+             {"tag_name":"0.3.0","html_url":"u","assets":[{"name":"vcs_beta.exe","browser_download_url":"https://x/old.exe"}]}]
+            """;
+        var update = UpdateService.Parse(json, new Version(0, 2, 0));
+        Assert.NotNull(update);
+        Assert.Equal(new Version(0, 3, 1), update.Version);
+        Assert.Null(UpdateService.Parse(json, new Version(0, 3, 1, 0)));
+    }
+
+    [Fact]
     public async Task Pending_migration_backs_up_database_first()
     {
         var directory = Path.Combine(Path.GetTempPath(), "VCS-tests-" + Guid.NewGuid().ToString("N"));
